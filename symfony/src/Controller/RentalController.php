@@ -63,6 +63,23 @@ class RentalController extends AbstractController
         ], Response::HTTP_OK);
     }
 
+    #[Route('/{id}', methods: ['GET'])]
+    public function show(int $id, EntityManagerInterface $em): JsonResponse
+    {
+        $rental = $em->getRepository(Rental::class)->find($id);
+        if (!$rental) return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+
+        return $this->json([
+            'id' => $rental->getId(),
+            'car_id' => $rental->getCar()?->getId(),
+            'client_id' => $rental->getClient()?->getId(),
+            'start_date' => $rental->getStartDate()?->format('Y-m-d H:i:s'),
+            'end_date' => $rental->getEndDate()?->format('Y-m-d H:i:s'),
+            'total_price' => $rental->getTotalPrice(),
+            'status' => $rental->getStatus(),
+        ], Response::HTTP_OK);
+    }
+
     #[Route('', methods: ['POST'])]
     public function store(Request $request, EntityManagerInterface $em): JsonResponse
     {
@@ -83,6 +100,63 @@ class RentalController extends AbstractController
         $em->persist($rental);
         $em->flush();
         return $this->json(['id' => $rental->getId(), 'total_price' => $rental->getTotalPrice()], Response::HTTP_CREATED);
+    }
+
+    #[Route('/{id}', methods: ['PUT', 'PATCH'])]
+    public function update(int $id, Request $request, EntityManagerInterface $em): JsonResponse
+    {
+        $rental = $em->getRepository(Rental::class)->find($id);
+        if (!$rental) return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+
+        $data = json_decode($request->getContent(), true);
+        if (!is_array($data)) return $this->json(['error' => 'Invalid data'], Response::HTTP_BAD_REQUEST);
+
+        if (array_key_exists('car_id', $data)) {
+            $car = $em->getRepository(Car::class)->find($data['car_id']);
+            if (!$car) return $this->json(['error' => 'Car not found'], Response::HTTP_BAD_REQUEST);
+            $rental->setCar($car);
+        }
+
+        if (array_key_exists('client_id', $data)) {
+            $client = $em->getRepository(Client::class)->find($data['client_id']);
+            if (!$client) return $this->json(['error' => 'Client not found'], Response::HTTP_BAD_REQUEST);
+            $rental->setClient($client);
+        }
+
+        foreach (['start_date' => 'setStartDate', 'end_date' => 'setEndDate'] as $field => $setter) {
+            if (array_key_exists($field, $data)) {
+                if (!is_string($data[$field])) return $this->json(['error' => "Invalid {$field}"], Response::HTTP_BAD_REQUEST);
+                try {
+                    $rental->$setter(new \DateTime($data[$field]));
+                } catch (\Throwable) {
+                    return $this->json(['error' => "Invalid {$field}"], Response::HTTP_BAD_REQUEST);
+                }
+            }
+        }
+
+        if (array_key_exists('total_price', $data)) {
+            if (!is_numeric($data['total_price'])) return $this->json(['error' => 'Invalid total_price'], Response::HTTP_BAD_REQUEST);
+            $rental->setTotalPrice((string) $data['total_price']);
+        }
+
+        if (array_key_exists('status', $data)) {
+            if (!is_string($data['status']) || trim($data['status']) === '') {
+                return $this->json(['error' => 'Invalid status'], Response::HTTP_BAD_REQUEST);
+            }
+            $rental->setStatus($data['status']);
+        }
+
+        $em->flush();
+
+        return $this->json([
+            'id' => $rental->getId(),
+            'car_id' => $rental->getCar()?->getId(),
+            'client_id' => $rental->getClient()?->getId(),
+            'start_date' => $rental->getStartDate()?->format('Y-m-d H:i:s'),
+            'end_date' => $rental->getEndDate()?->format('Y-m-d H:i:s'),
+            'total_price' => $rental->getTotalPrice(),
+            'status' => $rental->getStatus(),
+        ], Response::HTTP_OK);
     }
 
     #[Route('/{id}', methods: ['DELETE'])]

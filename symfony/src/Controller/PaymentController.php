@@ -57,6 +57,21 @@ class PaymentController extends AbstractController
         ], Response::HTTP_OK);
     }
 
+    #[Route('/{id}', methods: ['GET'])]
+    public function show(int $id, EntityManagerInterface $em): JsonResponse
+    {
+        $payment = $em->getRepository(Payment::class)->find($id);
+        if (!$payment) return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+
+        return $this->json([
+            'id' => $payment->getId(),
+            'rental_id' => $payment->getRental()?->getId(),
+            'amount' => $payment->getAmount(),
+            'payment_date' => $payment->getPaymentDate()?->format('Y-m-d H:i:s'),
+            'payment_method' => $payment->getPaymentMethod(),
+        ], Response::HTTP_OK);
+    }
+
     #[Route('', methods: ['POST'])]
     public function store(Request $request, EntityManagerInterface $em): JsonResponse
     {
@@ -74,6 +89,53 @@ class PaymentController extends AbstractController
         $em->persist($payment);
         $em->flush();
         return $this->json(['id' => $payment->getId(), 'amount' => $payment->getAmount()], Response::HTTP_CREATED);
+    }
+
+    #[Route('/{id}', methods: ['PUT', 'PATCH'])]
+    public function update(int $id, Request $request, EntityManagerInterface $em): JsonResponse
+    {
+        $payment = $em->getRepository(Payment::class)->find($id);
+        if (!$payment) return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+
+        $data = json_decode($request->getContent(), true);
+        if (!is_array($data)) return $this->json(['error' => 'Invalid data'], Response::HTTP_BAD_REQUEST);
+
+        if (array_key_exists('rental_id', $data)) {
+            $rental = $em->getRepository(Rental::class)->find($data['rental_id']);
+            if (!$rental) return $this->json(['error' => 'Rental not found'], Response::HTTP_BAD_REQUEST);
+            $payment->setRental($rental);
+        }
+
+        if (array_key_exists('amount', $data)) {
+            if (!is_numeric($data['amount'])) return $this->json(['error' => 'Invalid amount'], Response::HTTP_BAD_REQUEST);
+            $payment->setAmount((string) $data['amount']);
+        }
+
+        if (array_key_exists('payment_date', $data)) {
+            if (!is_string($data['payment_date'])) return $this->json(['error' => 'Invalid payment_date'], Response::HTTP_BAD_REQUEST);
+            try {
+                $payment->setPaymentDate(new \DateTime($data['payment_date']));
+            } catch (\Throwable) {
+                return $this->json(['error' => 'Invalid payment_date'], Response::HTTP_BAD_REQUEST);
+            }
+        }
+
+        if (array_key_exists('payment_method', $data)) {
+            if (!is_string($data['payment_method']) || trim($data['payment_method']) === '') {
+                return $this->json(['error' => 'Invalid payment_method'], Response::HTTP_BAD_REQUEST);
+            }
+            $payment->setPaymentMethod($data['payment_method']);
+        }
+
+        $em->flush();
+
+        return $this->json([
+            'id' => $payment->getId(),
+            'rental_id' => $payment->getRental()?->getId(),
+            'amount' => $payment->getAmount(),
+            'payment_date' => $payment->getPaymentDate()?->format('Y-m-d H:i:s'),
+            'payment_method' => $payment->getPaymentMethod(),
+        ], Response::HTTP_OK);
     }
 
     #[Route('/{id}', methods: ['DELETE'])]

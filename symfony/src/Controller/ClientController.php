@@ -55,6 +55,20 @@ class ClientController extends AbstractController
         ], Response::HTTP_OK);
     }
 
+    #[Route('/{id}', methods: ['GET'])]
+    public function show(int $id, EntityManagerInterface $em): JsonResponse
+    {
+        $client = $em->getRepository(Client::class)->find($id);
+        if (!$client) return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+
+        return $this->json([
+            'id' => $client->getId(),
+            'full_name' => $client->getFullName(),
+            'phone' => $client->getPhone(),
+            'driver_license' => $client->getDriverLicense(),
+        ], Response::HTTP_OK);
+    }
+
     #[Route('', methods: ['POST'])]
     public function store(Request $request, EntityManagerInterface $em): JsonResponse
     {
@@ -67,6 +81,34 @@ class ClientController extends AbstractController
         $em->persist($client);
         $em->flush();
         return $this->json(['id' => $client->getId(), 'full_name' => $client->getFullName()], Response::HTTP_CREATED);
+    }
+
+    #[Route('/{id}', methods: ['PUT', 'PATCH'])]
+    public function update(int $id, Request $request, EntityManagerInterface $em): JsonResponse
+    {
+        $client = $em->getRepository(Client::class)->find($id);
+        if (!$client) return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+
+        $data = json_decode($request->getContent(), true);
+        if (!is_array($data)) return $this->json(['error' => 'Invalid data'], Response::HTTP_BAD_REQUEST);
+
+        foreach (['full_name' => 'setFullName', 'phone' => 'setPhone', 'driver_license' => 'setDriverLicense'] as $field => $setter) {
+            if (array_key_exists($field, $data)) {
+                if (!is_string($data[$field]) || trim($data[$field]) === '') {
+                    return $this->json(['error' => "Invalid {$field}"], Response::HTTP_BAD_REQUEST);
+                }
+                $client->$setter($data[$field]);
+            }
+        }
+
+        $em->flush();
+
+        return $this->json([
+            'id' => $client->getId(),
+            'full_name' => $client->getFullName(),
+            'phone' => $client->getPhone(),
+            'driver_license' => $client->getDriverLicense(),
+        ], Response::HTTP_OK);
     }
 
     #[Route('/{id}', methods: ['DELETE'])]

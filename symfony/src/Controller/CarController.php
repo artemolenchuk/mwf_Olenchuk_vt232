@@ -68,6 +68,23 @@ class CarController extends AbstractController
         ], Response::HTTP_OK);
     }
 
+    #[Route('/{id}', methods: ['GET'])]
+    public function show(int $id, EntityManagerInterface $em): JsonResponse
+    {
+        $car = $em->getRepository(Car::class)->find($id);
+        if (!$car) return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+
+        return $this->json([
+            'id' => $car->getId(),
+            'category_id' => $car->getCategory()?->getId(),
+            'brand' => $car->getBrand(),
+            'model' => $car->getModel(),
+            'license_plate' => $car->getLicensePlate(),
+            'daily_rate' => $car->getDailyRate(),
+            'is_available' => $car->isIsAvailable(),
+        ], Response::HTTP_OK);
+    }
+
     #[Route('', methods: ['POST'])]
     public function store(Request $request, EntityManagerInterface $em): JsonResponse
     {
@@ -86,6 +103,54 @@ class CarController extends AbstractController
         $em->persist($car);
         $em->flush();
         return $this->json(['id' => $car->getId(), 'brand' => $car->getBrand()], Response::HTTP_CREATED);
+    }
+
+    #[Route('/{id}', methods: ['PUT', 'PATCH'])]
+    public function update(int $id, Request $request, EntityManagerInterface $em): JsonResponse
+    {
+        $car = $em->getRepository(Car::class)->find($id);
+        if (!$car) return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+
+        $data = json_decode($request->getContent(), true);
+        if (!is_array($data)) return $this->json(['error' => 'Invalid data'], Response::HTTP_BAD_REQUEST);
+
+        if (array_key_exists('category_id', $data)) {
+            $category = $em->getRepository(Category::class)->find($data['category_id']);
+            if (!$category) return $this->json(['error' => 'Category not found'], Response::HTTP_BAD_REQUEST);
+            $car->setCategory($category);
+        }
+
+        foreach (['brand' => 'setBrand', 'model' => 'setModel', 'license_plate' => 'setLicensePlate'] as $field => $setter) {
+            if (array_key_exists($field, $data)) {
+                if (!is_string($data[$field]) || $data[$field] === '') {
+                    return $this->json(['error' => "Invalid {$field}"], Response::HTTP_BAD_REQUEST);
+                }
+                $car->$setter($data[$field]);
+            }
+        }
+
+        if (array_key_exists('daily_rate', $data)) {
+            if (!is_numeric($data['daily_rate'])) return $this->json(['error' => 'Invalid daily_rate'], Response::HTTP_BAD_REQUEST);
+            $car->setDailyRate((string) $data['daily_rate']);
+        }
+
+        if (array_key_exists('is_available', $data)) {
+            $isAvailable = filter_var($data['is_available'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($isAvailable === null) return $this->json(['error' => 'Invalid is_available'], Response::HTTP_BAD_REQUEST);
+            $car->setIsAvailable($isAvailable);
+        }
+
+        $em->flush();
+
+        return $this->json([
+            'id' => $car->getId(),
+            'category_id' => $car->getCategory()?->getId(),
+            'brand' => $car->getBrand(),
+            'model' => $car->getModel(),
+            'license_plate' => $car->getLicensePlate(),
+            'daily_rate' => $car->getDailyRate(),
+            'is_available' => $car->isIsAvailable(),
+        ], Response::HTTP_OK);
     }
 
     #[Route('/{id}', methods: ['DELETE'])]

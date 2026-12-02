@@ -63,6 +63,23 @@ class CategoryController extends AbstractController
         return $this->json(['id' => $category->getId(), 'name' => $category->getName()], Response::HTTP_CREATED);
     }
 
+    #[Route('/{id}', methods: ['PUT', 'PATCH'])]
+    public function update(int $id, Request $request, EntityManagerInterface $em): JsonResponse
+    {
+        $category = $em->getRepository(Category::class)->find($id);
+        if (!$category) return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+
+        $data = json_decode($request->getContent(), true);
+        if (!is_array($data) || !isset($data['name']) || !is_string($data['name']) || trim($data['name']) === '') {
+            return $this->json(['error' => 'Invalid name'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $category->setName($data['name']);
+        $em->flush();
+
+        return $this->json(['id' => $category->getId(), 'name' => $category->getName()], Response::HTTP_OK);
+    }
+
     #[Route('/{id}', methods: ['DELETE'])]
     public function destroy(int $id, EntityManagerInterface $em): JsonResponse
     {
